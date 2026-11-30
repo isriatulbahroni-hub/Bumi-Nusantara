@@ -1,0 +1,16 @@
+{
+  "name": "Bumi Nusantara",
+  "short_name": "Bumi Nusantara",
+  "description": "Dunia Indonesia 1:1 yang bisa dijelajahi dan dihidupi.",
+  "lang": "id",
+  "start_url": "/",
+  "scope": "/",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b1d2a",
+  "theme_color": "#0b1d2a",
+  "icons": [
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+    { "src": "/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "maskable" }
+  ]
+}

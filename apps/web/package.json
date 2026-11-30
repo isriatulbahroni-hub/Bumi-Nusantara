@@ -1,0 +1,28 @@
+{
+  "name": "@bumi/web",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc -p tsconfig.json",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "@bumi/api": "*",
+    "@bumi/core": "*",
+    "@bumi/gameplay": "*",
+    "@bumi/map": "*",
+    "@bumi/net": "*",
+    "@bumi/npc": "*",
+    "@bumi/ui": "*",
+    "@bumi/vehicle": "*",
+    "@bumi/world": "*",
+    "three": "^0.169.0"
+  },
+  "devDependencies": {
+    "vite": "^5.4.10"
+  }
+}
