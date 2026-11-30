@@ -4,6 +4,8 @@ Game open world 3D yang berjalan di browser HP dan desktop: seluruh Indonesia da
 
 Cukup buka di browser (PWA, tanpa instal). Cari rumahmu di peta, beli atau sewa, naik mobil lewat jalan tol sepanjang pulau, isi bensin di SPBU, belanja di pasar, bekerja, berbisnis, sampai ikut pemilu.
 
+> **Untuk Claude pelaksana:** baca [CLAUDE.md](CLAUDE.md) dulu. Di sana ada tabel "Kamu Claude N" yang menunjuk tugasmu.
+
 ## Pilar
 
 1. **Dunia nyata**: jalan, tol, bangunan, SPBU, dan pasar berasal dari data peta sungguhan.
@@ -20,6 +22,7 @@ TypeScript (strict), Vite, Three.js, Rapier (fisika), MapLibre GL JS (peta), Sup
 
 | Dokumen | Isi |
 |---|---|
+| [CLAUDE.md](CLAUDE.md) | Pintu masuk untuk 8 Claude pelaksana |
 | [docs/DESIGN.md](docs/DESIGN.md) | Rancangan game: dunia, rumah, mobil, ekonomi, UI |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Arsitektur teknis, struktur monorepo, kontrak antar modul |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Milestone dan kriteria selesai |
@@ -29,7 +32,7 @@ TypeScript (strict), Vite, Three.js, Rapier (fisika), MapLibre GL JS (peta), Sup
 
 ## Status
 
-Tahap perancangan. Belum ada kode. Urutan pengerjaan ada di docs/AGENTS.md.
+Tahap perancangan. Belum ada kode. Urutan pengerjaan ada di docs/AGENTS.md; status tiap agen ada di `docs/status/`.
 
 ## Atribusi data (wajib ditampilkan di dalam game)
 
