@@ -102,6 +102,7 @@ def _project(items: list[dict]) -> list[dict]:
 
 
 def read_overture_buildings(path: Path, bbox) -> list[dict]:
+    """Baca buildings Overture (skema v1.x maupun v2.0.0; kolom yang dipakai tidak berubah di v2.0.0)."""
     import pyarrow.parquet as pq
 
     names = set(pq.ParquetFile(path).schema_arrow.names)
@@ -116,8 +117,9 @@ def read_overture_buildings(path: Path, bbox) -> list[dict]:
         g = geoms[i]
         if g.geom_type not in ("Polygon", "MultiPolygon") or g.is_empty:
             continue
-        cls = (tbl.get("class", [None] * len(geoms))[i] or tbl.get("subtype", [None] * len(geoms))[i] or "")
-        use = C.BUILDING_USE_OVERTURE.get(cls, "other")
+        # class lebih spesifik dari subtype; coba class dulu lalu subtype (lihat classify.overture_building_use)
+        use = C.overture_building_use(tbl.get("class", [None] * len(geoms))[i],
+                                      tbl.get("subtype", [None] * len(geoms))[i])
         rid = tbl["id"][i] if "id" in tbl else None
         items.append({
             "geom": g, "id": f"b_{rid}" if rid else None, "use": use,
@@ -131,21 +133,27 @@ def read_overture_buildings(path: Path, bbox) -> list[dict]:
 
 
 def read_overture_places(path: Path, bbox) -> list[dict]:
+    """Baca places Overture skema v2.0.0: kategori dari `taxonomy` (primary, hierarchy) dan `basic_category`."""
     import pyarrow.parquet as pq
 
     names = set(pq.ParquetFile(path).schema_arrow.names)
-    cols = [c for c in ("id", "geometry", "names", "categories", "addresses") if c in names]
+    if "taxonomy" not in names and "basic_category" not in names:
+        hint = " (berkas memakai skema lama dengan `categories`)" if "categories" in names else ""
+        raise SystemExit(f"{path}: tidak ada kolom taxonomy/basic_category{hint}. "
+                         "Jalankan ulang `fetch` dengan rilis Overture >= 2026-09-23.0 (skema v2.0.0).")
+    cols = [c for c in ("id", "geometry", "names", "basic_category", "taxonomy", "addresses") if c in names]
     tbl = pq.read_table(path, columns=cols).to_pydict()
     geoms = shapely.from_wkb(np.array(tbl["geometry"], dtype=object))
     bb = box(*bbox)
+    none_col = [None] * len(geoms)
     items = []
     for i in np.flatnonzero(shapely.intersects(geoms, bb)):
         g = geoms[i]
         if g.geom_type != "Point":
             continue
-        nm = (tbl.get("names", [None] * len(geoms))[i] or {}).get("primary") or ""
-        cat = (tbl.get("categories", [None] * len(geoms))[i] or {}).get("primary")
-        items.append({"geom": g, "kind": C.overture_place_kind(cat), "name": nm, "id": f"p_{tbl['id'][i]}"})
+        nm = (tbl.get("names", none_col)[i] or {}).get("primary") or ""
+        kind = C.overture_place_kind(tbl.get("taxonomy", none_col)[i], tbl.get("basic_category", none_col)[i])
+        items.append({"geom": g, "kind": kind, "name": nm, "id": f"p_{tbl['id'][i]}"})
     out = _project(items)
     log.info("Overture places: %d dalam bbox", len(out))
     return out

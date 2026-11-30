@@ -3,6 +3,8 @@
 Menulis ke folder raw: osm/area.osm (XML kecil), dem/dem.tif, worldcover/wc.tif.
 Area: sekitar lng 106.870-106.884, lat -6.300 s.d. -6.288 (kira-kira 2x2 chunk z15).
 Jalankan `python tests/synthetic.py <folder_raw>` untuk membuat berkasnya.
+Overture sintetis (skema v2.0.0) ditulis terpisah oleh `write_overture`, supaya fixture `built`
+yang lama (hanya OSM) tidak berubah.
 """
 from __future__ import annotations
 
@@ -90,6 +92,80 @@ def write_raw(raw: Path) -> None:
         ds.write(wc, 1)
 
 
+# --- Overture SINTETIS skema v2.0.0 (karangan; bentuk kolom mengikuti schema reference v2.0.0) ---------
+# (id, lng, lat, nama, basic_category, taxonomy|None, jenis yang diharapkan). Semua di dalam BBOX dan
+# jauh (>40 m) dari POI OSM sintetis, supaya tidak dibuang oleh penghapusan duplikat saat merge.
+OVERTURE_PLACES = [
+    ("00000000-0000-4000-8000-000000000001", 106.8700, -6.2970, "SPBU Overture", "gas_station",
+     {"primary": "gas_station", "alternates": None, "hierarchy": [
+         "travel_and_transportation", "automotive_and_ground_transport", "fueling_station", "gas_station"]}, "spbu"),
+    ("00000000-0000-4000-8000-000000000002", 106.8725, -6.2995, "RS Overture", "hospital",
+     {"primary": "hospital", "alternates": None, "hierarchy": ["health_care", "hospital"]}, "rs"),
+    ("00000000-0000-4000-8000-000000000003", 106.8832, -6.2998, "Masjid Overture", "place_of_worship",
+     {"primary": "place_of_worship", "alternates": None, "hierarchy": [
+         "cultural_and_historic", "religious_organization", "place_of_worship"]}, "ibadah"),
+    ("00000000-0000-4000-8000-000000000004", 106.8770, -6.2880, "Toko Overture", "grocery_store",
+     {"primary": "grocery_store", "alternates": None, "hierarchy": [
+         "shopping", "food_and_beverage_store", "grocery_store"]}, "toko"),
+    ("00000000-0000-4000-8000-000000000005", 106.8690, -6.2890, "Pasar Overture", "farmers_market",
+     {"primary": "farmers_market", "alternates": None, "hierarchy": ["shopping", "market", "farmers_market"]}, "pasar"),
+    ("00000000-0000-4000-8000-000000000006", 106.8800, -6.2870, "Museum Overture", "museum",
+     {"primary": "museum", "alternates": None, "hierarchy": ["arts_and_entertainment", "museum"]}, "lainnya"),
+    ("00000000-0000-4000-8000-000000000007", 106.8810, -6.2880, "Tanpa Kategori", None, None, "lainnya"),
+    ("00000000-0000-4000-8000-000000000008", 107.5000, -6.2000, "Di Luar Bbox", "hospital",
+     {"primary": "hospital", "alternates": None, "hierarchy": ["health_care", "hospital"]}, "rs"),
+]
+# (id, lng_barat, lat_selatan, class, subtype, height, num_floors, roof_shape, use diharapkan, atap diharapkan)
+OVERTURE_BUILDINGS = [
+    ("00000000-0000-4000-9000-000000000001", 106.8750, -6.2900, "church", "religious", 12.5, 3, "half_hipped", "worship", "hip"),
+    ("00000000-0000-4000-9000-000000000002", 106.8760, -6.2900, "shelter", "civic", None, None, None, "other", "gable"),
+    ("00000000-0000-4000-9000-000000000003", 106.8770, -6.2900, None, "residential", None, 1, "mansard", "house", "hip"),
+]
+
+
+def write_overture(raw: Path, places_schema: str = "v2") -> None:
+    """Tulis overture/places.parquet dan overture/buildings.parquet. places_schema="v1" meniru skema lama
+    (kolom `categories`, tanpa taxonomy/basic_category) untuk menguji pesan galat."""
+    import pyarrow as pa
+    import pyarrow.parquet as pq
+    import shapely
+
+    d = raw / "overture"
+    d.mkdir(parents=True, exist_ok=True)
+    names_t = pa.struct([("primary", pa.string())])
+    tax_t = pa.struct([("primary", pa.string()), ("hierarchy", pa.list_(pa.string())),
+                       ("alternates", pa.list_(pa.string()))])
+    addr_t = pa.list_(pa.struct([("freeform", pa.string())]))
+    cols = {
+        "id": pa.array([p[0] for p in OVERTURE_PLACES], pa.string()),
+        "geometry": pa.array([shapely.to_wkb(shapely.Point(p[1], p[2])) for p in OVERTURE_PLACES], pa.binary()),
+        "names": pa.array([{"primary": p[3]} for p in OVERTURE_PLACES], names_t),
+        "addresses": pa.array([[{"freeform": "Jl. Contoh"}] for _ in OVERTURE_PLACES], addr_t),
+    }
+    if places_schema == "v2":
+        cols["basic_category"] = pa.array([p[4] for p in OVERTURE_PLACES], pa.string())
+        cols["taxonomy"] = pa.array([p[5] for p in OVERTURE_PLACES], tax_t)
+    else:
+        cat_t = pa.struct([("primary", pa.string()), ("alternate", pa.list_(pa.string()))])
+        cols["categories"] = pa.array([{"primary": p[4], "alternate": None} for p in OVERTURE_PLACES], cat_t)
+    pq.write_table(pa.table(cols), d / "places.parquet")
+
+    polys = [shapely.box(b[1], b[2], b[1] + 0.0002, b[2] + 0.0002) for b in OVERTURE_BUILDINGS]
+    bcols = {
+        "id": pa.array([b[0] for b in OVERTURE_BUILDINGS], pa.string()),
+        "geometry": pa.array([shapely.to_wkb(p) for p in polys], pa.binary()),
+        "class": pa.array([b[3] for b in OVERTURE_BUILDINGS], pa.string()),
+        "subtype": pa.array([b[4] for b in OVERTURE_BUILDINGS], pa.string()),
+        "height": pa.array([b[5] for b in OVERTURE_BUILDINGS], pa.float64()),
+        "num_floors": pa.array([b[6] for b in OVERTURE_BUILDINGS], pa.int32()),
+        "roof_shape": pa.array([b[7] for b in OVERTURE_BUILDINGS], pa.string()),
+        "names": pa.array([None for _ in OVERTURE_BUILDINGS], names_t),
+    }
+    pq.write_table(pa.table(bcols), d / "buildings.parquet")
+
+
 if __name__ == "__main__":
     write_raw(Path(sys.argv[1]))
+    if "--overture" in sys.argv[2:]:
+        write_overture(Path(sys.argv[1]))
     print("ok")

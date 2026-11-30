@@ -85,30 +85,86 @@ def osm_poi_kind(tags: dict) -> str | None:
     return None
 
 
-# Overture places: categories.primary -> kind (pencocokan substring, urutan penting)
-OVERTURE_PLACE_RULES = [
-    ("gas_station", "spbu"), ("fuel", "spbu"),
-    ("market", "pasar"), ("grocery", "toko"), ("supermarket", "toko"), ("convenience", "toko"),
-    ("shopping", "toko"), ("store", "toko"), ("retail", "toko"),
-    ("bank", "bank"), ("atm", "bank"),
-    ("hospital", "rs"),
-    ("university", "kampus"), ("college", "kampus"),
-    ("school", "sekolah"),
-    ("airport", "bandara"), ("train_station", "stasiun"), ("railway_station", "stasiun"),
-    ("port", "pelabuhan"), ("ferry", "pelabuhan"),
-    ("toll", "gerbang_tol"),
-    ("mosque", "ibadah"), ("church", "ibadah"), ("temple", "ibadah"), ("place_of_worship", "ibadah"),
-    ("religious", "ibadah"),
-    ("park", "taman"),
-    ("restaurant", "resto"), ("cafe", "resto"), ("coffee", "resto"), ("food", "resto"),
-    ("government", "kantor"), ("office", "kantor"),
-]
+# ---------------------------------------------------------------------------------------------
+# Overture places, skema v2.0.0 (rilis 2026-09-23.0 dan sesudahnya): kolom `categories` SUDAH DIHAPUS.
+# Gantinya: `taxonomy` (struct: primary, hierarchy[], alternates[]) dan `basic_category` (string).
+#
+# Aturan: SLUG PERSIS (bukan substring). Urutan evaluasi: taxonomy.hierarchy dari daun ke akar, lalu
+# taxonomy.primary, lalu basic_category. Daun yang lebih spesifik menang atas induk yang lebih umum.
+# Panduan Overture menyarankan memakai `hierarchy` untuk agregasi, dan menyebut bahwa setiap
+# basic_category juga merupakan kategori di taksonomi penuh, jadi satu kamus cukup untuk keduanya.
+#
+# Hanya slug yang ditemukan di dokumentasi/data Overture yang dimuat di sini. Sumber:
+#  [G]  docs.overturemaps.org/guides/places/ (halaman diperbarui 2026-11-18): hierarchy/basic dasar:
+#       restaurant, casual_eatery, cafe, market, farmers_market, park, hotel, historic_site, shopping,
+#       food_and_drink, lodging, dan contoh jalur food_and_drink > restaurant > ...
+#  [D]  data Overture rilis 2026-01-21.0 (tech.marksblogg.com/overture-places-pois.html, 2026-02-02),
+#       tampilan nilai nyata `taxonomy.hierarchy` dan `basic_category`: gas_station (jalur
+#       travel_and_transportation > automotive_and_ground_transport > fueling_station > gas_station),
+#       hospital, school, place_of_worship (di bawah religious_organization), grocery_store
+#       (shopping > food_and_beverage_store > grocery_store), convenience_store, shopping_mall,
+#       coffee_shop, fast_food_restaurant, bank, atm, college_university, government_office,
+#       civic_organization_office, post_office.
+# PERHATIAN: [D] diambil sebelum pembaruan taksonomi Maret/Juni/September 2026 (407 kategori
+# diganti nama, 80 dihapus). Slug bertanda [D] yang tidak lagi ada hanya berakibat tidak cocok
+# (jatuh ke "lainnya"), tidak pernah salah cocok. Jalankan `python -m bumi_pipeline.audit_places`
+# pada data nyata untuk melihat slug yang jatuh ke "lainnya", lalu lengkapi tabel ini.
+#
+# BELUM terverifikasi (tidak ada slug yang bisa dikonfirmasi dari dokumentasi yang bisa diakses):
+# bandara, stasiun, pelabuhan, gerbang_tol. Untuk keempatnya, pipeline mengandalkan OSM.
+# CSV taksonomi resmi (labs.overturemaps.org/web-tools/taxonomy-explorer/taxonomy/2026-10-21.0/taxonomy.csv)
+# tidak bisa diunduh otomatis (robots.txt); unduh manual lalu cocokkan.
+# ---------------------------------------------------------------------------------------------
+OVERTURE_PLACE_KIND_BY_SLUG = {
+    # spbu: hanya gas_station (induk fueling_station juga memuat pengisian lain, mis. EV, jadi tidak dipetakan)
+    "gas_station": "spbu",                                                           # [D]
+    # pasar
+    "market": "pasar", "farmers_market": "pasar",                                    # [G]
+    # toko (akar `shopping` sebagai cadangan; daun seperti market tetap menang karena daun dicek dulu)
+    "grocery_store": "toko", "convenience_store": "toko", "shopping_mall": "toko",   # [D]
+    "shopping": "toko",                                                              # [G]
+    # bank
+    "bank": "bank", "atm": "bank",                                                   # [D]
+    # rumah sakit
+    "hospital": "rs",                                                                # [D]
+    # sekolah dan kampus (college_university dicek sebelum school karena daun lebih dulu)
+    "school": "sekolah", "elementary_school": "sekolah", "high_school": "sekolah",   # [D]
+    "preschool": "sekolah",                                                          # [D]
+    "college_university": "kampus",                                                  # [D]
+    # tempat ibadah
+    "place_of_worship": "ibadah", "religious_organization": "ibadah",                # [D]
+    # taman
+    "park": "taman",                                                                 # [G]
+    # resto
+    "restaurant": "resto", "casual_eatery": "resto", "cafe": "resto",                # [G]
+    "coffee_shop": "resto", "fast_food_restaurant": "resto",                         # [D]
+    # kantor
+    "government_office": "kantor", "civic_organization_office": "kantor",            # [D]
+    "post_office": "kantor",                                                         # [D]
+}
+
+# 16 jenis skema v1 (urutan sama dengan ARCHITECTURE bagian 5); dipakai tes dan audit.
+POI_KINDS = ("spbu", "pasar", "toko", "bank", "rs", "sekolah", "kampus", "bandara", "stasiun",
+             "pelabuhan", "gerbang_tol", "ibadah", "taman", "resto", "kantor", "lainnya")
 
 
-def overture_place_kind(category: str | None) -> str:
-    c = (category or "").lower()
-    for needle, kind in OVERTURE_PLACE_RULES:
-        if needle in c:
+def overture_place_kind(taxonomy: dict | None = None, basic_category: str | None = None) -> str:
+    """Petakan satu place Overture v2.0.0 ke satu dari 16 jenis POI.
+
+    taxonomy: dict {"primary": str, "hierarchy": [str, ...], "alternates": [...]} atau None.
+    basic_category: string atau None. Tanpa kecocokan -> "lainnya".
+    """
+    tx = taxonomy or {}
+    hierarchy = [h for h in (tx.get("hierarchy") or []) if h]
+    chain = list(reversed(hierarchy))  # daun -> akar
+    primary = tx.get("primary")
+    if primary and primary not in chain:
+        chain.insert(0, primary)
+    if basic_category:
+        chain.append(basic_category)
+    for slug in chain:
+        kind = OVERTURE_PLACE_KIND_BY_SLUG.get(slug)
+        if kind:
             return kind
     return "lainnya"
 
@@ -123,18 +179,57 @@ BUILDING_USE_OSM = {
     "cathedral": "worship", "synagogue": "worship", "shrine": "worship", "religious": "worship",
     "industrial": "industrial", "warehouse": "industrial", "factory": "industrial", "manufacture": "industrial",
 }
+# Overture buildings: kunci boleh nilai `class` atau `subtype`. Semua kunci di bawah adalah nilai resmi
+# BuildingClass / BuildingSubtype skema v2.0.0 (docs.overturemaps.org/schema/reference/buildings/types/),
+# kecuali "shelter" (kelas baru rilis 2026-09-23: bangunan kecil seperti halte, sengaja "other") dan
+# "place_of_worship" (tidak ada di daftar kelas; dibiarkan agar data lama tetap cocok, tidak berbahaya).
 BUILDING_USE_OVERTURE = {
+    # rumah
     "residential": "house", "house": "house", "apartments": "house", "detached": "house",
-    "commercial": "shop", "retail": "shop", "service": "office",
-    "education": "school", "school": "school", "university": "school",
-    "religious": "worship", "place_of_worship": "worship", "mosque": "worship",
-    "industrial": "industrial", "warehouse": "industrial", "agricultural": "industrial",
-    "civic": "office", "government": "office", "medical": "office", "office": "office",
+    "bungalow": "house", "cabin": "house", "dormitory": "house", "dwelling_house": "house",
+    "semi": "house", "semidetached_house": "house", "terrace": "house", "stilt_house": "house",
+    "houseboat": "house", "hut": "house", "static_caravan": "house", "ger": "house", "trullo": "house",
+    # toko / komersial
+    "commercial": "shop", "retail": "shop", "supermarket": "shop", "kiosk": "shop", "hotel": "shop",
+    # kantor / sipil
+    "service": "office", "civic": "office", "government": "office", "public": "office", "medical": "office",
+    "office": "office", "hospital": "office", "fire_station": "office", "post_office": "office",
+    "library": "office",
+    # sekolah
+    "education": "school", "school": "school", "university": "school", "college": "school",
+    "kindergarten": "school",
+    # ibadah
+    "religious": "worship", "place_of_worship": "worship", "mosque": "worship", "church": "worship",
+    "cathedral": "worship", "chapel": "worship", "temple": "worship", "synagogue": "worship",
+    "shrine": "worship", "wayside_shrine": "worship", "monastery": "worship", "presbytery": "worship",
+    # industri
+    "industrial": "industrial", "warehouse": "industrial", "factory": "industrial",
+    "manufacture": "industrial", "agricultural": "industrial", "barn": "industrial",
+    "cowshed": "industrial", "farm": "industrial", "farm_auxiliary": "industrial",
+    "glasshouse": "industrial", "greenhouse": "industrial", "silo": "industrial", "stable": "industrial",
+    "sty": "industrial",
+    # kecil / bukan bangunan penghuni
+    "shelter": "other",
 }
+
+
+def overture_building_use(cls: str | None, subtype: str | None) -> str:
+    """Coba `class` dulu (lebih spesifik), lalu `subtype`; tidak cocok -> "other"."""
+    for v in (cls, subtype):
+        if v and v in BUILDING_USE_OVERTURE:
+            return BUILDING_USE_OVERTURE[v]
+    return "other"
+
+
 DEFAULT_LEVELS = {"house": 1, "shop": 2, "office": 3, "school": 2, "worship": 1, "industrial": 1, "other": 1}
 LEVEL_H = 3.2
+# Nilai Overture RoofShape v2.0.0: dome, flat, gabled, gambrel, half_hipped, hipped, mansard, onion,
+# pyramidal, round, saltbox, sawtooth, skillion, spherical. OSM `roof:shape` memakai "half-hipped"
+# (tanda hubung), jadi dua ejaan dimuat. Pemetaan ke gable/hip/flat/none adalah heuristik.
 ROOF_MAP = {"gabled": "gable", "gable": "gable", "hipped": "hip", "hip": "hip", "flat": "flat",
-            "pyramidal": "hip", "skillion": "gable", "half-hipped": "hip", "dome": "none", "none": "none"}
+            "pyramidal": "hip", "skillion": "gable", "half-hipped": "hip", "half_hipped": "hip",
+            "gambrel": "gable", "saltbox": "gable", "sawtooth": "gable", "mansard": "hip",
+            "dome": "none", "onion": "none", "round": "none", "spherical": "none", "none": "none"}
 
 
 def osm_building_use(tags: dict) -> str:
