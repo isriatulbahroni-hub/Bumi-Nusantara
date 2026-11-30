@@ -1,0 +1,5 @@
+name,address,kind,building_id,lat,lng,area_m2,region
+Rumah Contoh 1,Jalan Contoh Raya No. 1 (data fiktif),house,b_sample_1,-6.2000,106.8000,64,jakarta
+Rumah Contoh 2,Jalan Contoh Raya No. 2 (data fiktif),house,b_sample_2,-6.2002,106.8003,48,jakarta
+Ruko Contoh,Jalan Contoh Niaga No. 7 (data fiktif),shop,b_sample_3,-6.5950,106.7970,90,bogor
+Pasar Contoh,Jalan Pasar Contoh (data fiktif),pasar,,-6.5960,106.7980,,bogor
