@@ -1,0 +1,12 @@
+# Konfigurasi minimal Supabase CLI untuk pengembangan lokal (A5).
+project_id = "bumi-nusantara"
+
+[db]
+major_version = 15
+
+[db.seed]
+enabled = true
+sql_paths = ["./seed.sql"]
+
+[functions.npc-chat]
+verify_jwt = true
