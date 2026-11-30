@@ -3,6 +3,8 @@
 // Kolom `three` = nama setelah disanitasi three.js (spasi jadi _, karakter [ ] . : / dibuang).
 // Nama itulah yang dipakai di `NodeOverrides`.
 import { readFileSync } from 'node:fs';
+import console from 'node:console';
+import process from 'node:process';
 
 const file = process.argv[2] ?? 'assets/models/mobil-bugatti-chiron.glb';
 const buf = readFileSync(file);
