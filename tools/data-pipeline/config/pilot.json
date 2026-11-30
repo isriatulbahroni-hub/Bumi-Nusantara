@@ -1,0 +1,13 @@
+{
+  "name": "jagorawi",
+  "comment": "Koordinat PERKIRAAN dari pengetahuan umum, belum diverifikasi terhadap data OSM. bbox mencakup koridor Tol Jagorawi (Cawang - Ciawi/Bogor) plus margin sekitar 3 km. build memperkecil tile ke buffer koridor bila ruas tol ditemukan di OSM.",
+  "bbox": [106.80, -6.70, 106.94, -6.20],
+  "corridor": {
+    "buffer_m": 3000,
+    "name_regex": "jagorawi",
+    "fallback_polyline_lnglat": [
+      [106.870, -6.243], [106.890, -6.300], [106.880, -6.370],
+      [106.865, -6.450], [106.860, -6.540], [106.845, -6.650]
+    ]
+  }
+}
