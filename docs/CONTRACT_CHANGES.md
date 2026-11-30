@@ -21,3 +21,19 @@ Format entri:
 - Usulan: tambah ke `GameEvents`: `'vehicle:fuel': { handle: VehicleHandle; status: 'low' | 'empty'; liters: number }`.
 - Dampak ke agen lain: hanya penambahan. A6 berlangganan untuk peringatan dan panggilan bantuan berbayar. Floating origin tidak butuh event baru: A4 mendeteksi perubahan `ctx.world.origin` tiap frame dan menggeser semua body.
 - Status: usulan. Sementara `FuelTank.consume` mengembalikan perubahan status; pengiriman ke bus menunggu keputusan Arsitek.
+
+## CC-2: Footprint bangunan untuk collider kendaraan
+- Dari: A4
+- Tanggal: 2026-12-01
+- Masalah: `IWorldService` hanya memberi tinggi medan lewat `getChunkCollisionData`. Tidak ada cara mengambil footprint bangunan per chunk, jadi kendaraan belum bisa menabrak bangunan.
+- Usulan: tambah `getChunkBuildingFootprints(id: ChunkId): { id: BuildingId; ring: Vec3[]; height: number }[]` ke `IWorldService` (koordinat dunia render, cincin tertutup).
+- Dampak ke agen lain: A3 (dunia) mengimplementasikan; A4 membuat collider ekstrusi per bangunan.
+- Status: usulan.
+
+## CC-3: Kendali kamera oleh modul dan penggantian `ctx.vehicle`
+- Dari: A4
+- Tanggal: 2026-12-01
+- Masalah: `apps/web/src/main.ts` selalu menimpa kamera dengan orbit bawaan setelah `update` modul, dan `ctx.vehicle` dibuat dari mock sebelum modul dimuat.
+- Usulan: (1) modul yang mengendalikan kamera menandai `camera.userData.cameraController = true` tiap frame; main.ts melewati orbit dan menyembunyikan kotak placeholder saat penanda itu aktif (sudah diterapkan di main.ts oleh A4 atas permintaan pemilik). (2) Modul kendaraan memasang layanan nyata dengan `ctx.vehicle = this` saat `init`. Disarankan kontrak resmi, mis. `ctx.cameraController` dan `ctx.services` yang dapat diganti.
+- Dampak ke agen lain: A1 meninjau perubahan main.ts; A6/A7 tidak perlu mengubah apa pun, tetapi harus memuat gameplay/UI setelah kendaraan agar `ctx.vehicle` sudah asli.
+- Status: usulan.

@@ -5,26 +5,47 @@ Tujuan: implementasi nyata `IVehicleService` (mobil dengan fisika, bensin, kamer
 ## Format `VehicleSpec`
 Lihat `src/spec.ts`. Semua nama merek hanya di `displayName`; `id` netral (mis. `premium-chiron`). Chiron adalah merek dagang nyata, nama tampilan bisa diganti di `src/specs.ts` tanpa menyentuh kode lain. `model` berupa `{type:'glb', url}` atau `{type:'procedural', body, color}`. Konsumsi `consumptionL100` diacu pada 90 km/jam dengan gas sekitar 25 persen.
 
-## Konvensi
-Heading 0 = utara, searah jarum jam; maju = (sin h, 0, -cos h). Rebase origin: `originShift(prev, next)` dari `ctx.world.origin`.
+## Arsitektur
+- `src/physics.ts`: dunia Rapier (`@dimforge/rapier3d-compat`), collider medan heightfield per chunk, lantai datar sementara bila belum ada chunk, `PhysicsVehicle` (raycast vehicle controller). Langkah tetap 1/60 detik.
+- `src/entity.ts`: `VehicleEntity` = fisika + transmisi + bensin + kontrol. Tanpa Three.js, diuji di Node.
+- `src/service.ts`: `VehicleRuntime` = modul sekaligus `IVehicleService`. Saat `init` ia memasang dirinya ke `ctx.vehicle`, mengurus model, kamera, kontrol, audio, dan floating origin.
+- `src/model.ts` dan `src/glb-map.ts`: pemuat GLB, peta node, rig gerak (roda, setir, pintu, lampu, sein, neon, cat).
+- `src/procedural.ts`: model prosedural hatchback/pickup/motor, diberi nama node yang sama agar memakai rig yang sama.
+- `src/audio.ts`: mesin, angin, ban menjerit, klakson (WebAudio, dibuka saat gestur pengguna pertama).
+- `src/controls.ts`: keyboard, gamepad, dan tombol sentuh darurat (sementara sampai modul UI/A7 siap).
+- `src/dev.ts` + `dev.html`: harness mandiri (`npm run dev -w @bumi/vehicle`, buka `/dev.html`).
 
-GLB dari Blender menghadap +Z (kiri = +X). Karena maju di dunia game adalah -Z, `rigGlbScene` memutar scene 180 derajat (opsi `modelForward: '+z'`, bawaan). `WheelSpec` di `specs.ts` menaruh roda depan di z positif; saat Rapier dihubungkan, samakan dengan konvensi maju = -Z (atau balik tanda z di spec).
+## Konvensi
+Heading 0 = utara, searah jarum jam; maju = (sin h, 0, -cos h). Rebase origin: `originShift(prev, next)` dari `ctx.world.origin`; semua body fisika dan collider medan digeser.
+
+Ruang lokal fisika dan model: depan = -Z, kanan = +X. Yaw badan = -heading. `WheelSpec` menaruh roda depan di z positif; `PhysicsVehicle` membalik tanda z saat membuat roda. GLB dari Blender menghadap +Z (kiri = +X), jadi `rigGlbScene` memutar scene 180 derajat (opsi `modelForward: '+z'`, bawaan).
+
+Kemudi: `ControlState.steer` positif = kanan; sudut roda Rapier positif = kiri, jadi dibalik di `PhysicsVehicle.prestep`. Pada `VisualState.steer` positif = kiri.
+
+Kendali kamera: bila ada pengemudi, modul mengisi `camera.userData.cameraController = true` tiap frame; `apps/web/src/main.ts` lalu tidak memakai orbit bawaannya dan menyembunyikan kotak placeholder (CC-3).
 
 ## Model GLB dan peta node
 1. Daftar node nyata: `npm run glb:nodes -w @bumi/vehicle > glb-nodes.txt` (dari akar repo). Kolom `three:` adalah nama setelah disanitasi three.js.
 2. `src/glb-map.ts` mengenali bagian lewat pola nama (Inggris/Indonesia): `wheel:FL|FR|RL|RR`, `door:L|R`, `turn:L|R`, `steer`, `head`, `brake`, `neon`, `body`. Hanya node paling atas yang disimpan; keturunannya ikut bergerak.
-3. `src/model.ts`: `loadGlbModel(url, opts)` mengembalikan `VehicleModel` dengan `update(dt, VisualState)`: roda berputar dan berbelok (pivot di pusat roda), setir, pintu (engsel di tepi depan sisi luar), lampu depan/rem/sein/hazard (emissive, kedip 1,5 Hz), neon prosedural (bidang cahaya di bawah mobil), cat `MeshPhysicalMaterial` dengan clearcoat.
-4. Bila pola meleset, jangan ubah kode: berikan `opts.overrides`, mis. `{ 'wheel:FL': ['nama_node_persis'] }`. `VehicleModel.report` mencantumkan bagian yang HILANG.
+3. Bila pola meleset, jangan ubah kode: berikan `opts.overrides`, mis. `{ 'wheel:FL': ['nama_node_persis'] }`. `VehicleModel.report` (juga di konsol: `[kendaraan] premium-chiron: ...`) mencantumkan bagian yang HILANG.
+4. Asal GLB tidak diketahui: setelah dimuat, dasar model diletakkan di tanah dan tengahnya di atas titik asal. GLB dibundel Vite lewat `src/assets.ts` (`new URL(...)`), jadi tidak perlu menyalinnya ke folder public.
+
+## Kontrol
+WASD/panah: gas, rem/mundur, belok. Spasi: rem tangan. H: klakson. C: ganti kamera (chase, kap, kokpit, orbit). Q/E: sein kiri/kanan. X: hazard. L: lampu depan. O: buka/tutup pintu. N: neon. Gamepad standar: stik kiri, RT gas, LT rem, A rem tangan, B klakson, Y kamera. Perangkat sentuh: tombol darurat kiri, kanan, Rem, Gas, Kamera.
 
 ## Uji
-`npx vitest run packages/vehicle` (bensin, transmisi, input, kamera, spec, math, pola peta node).
+`npx vitest run packages/vehicle`: bensin, transmisi, input, kamera, spec, math, pola peta node, model prosedural, dan fisika (orientasi heightfield, maju, belok, Chiron stabil di 200 km/jam, kendaraan umum, motor, parkir).
 
 ## Belum ada
-Peta node terhadap nama GLB nyata (belum dijalankan), fisika Rapier, model prosedural (hatchback/pickup/motor), audio, `VehicleService` asli, `dev.html`. `VEHICLE_MODULE_KIND` tetap `'mock'`.
+- Collider bangunan (butuh footprint dari dunia, lihat CC-2).
+- Peta node belum dicocokkan dengan nama node GLB Chiron nyata (jalankan `glb:nodes`, lalu setel pola atau `overrides`).
+- Event `vehicle:fuel` di bus (CC-1); sementara tersedia `VehicleRuntime.onFuelStatus`.
+- Kemiringan sensor (tilt) belum dipasang; mixer sudah mendukung.
 
 ## Keterbatasan model
 - Setir diputar di sumbu Z lokal (kolom setir miring tidak dihitung).
 - Kaca dan spion yang berupa saudara (bukan anak) node pintu tidak ikut membuka.
 - Pintu diasumsikan berengsel vertikal biasa (bukan gunting/butterfly).
 - Tidak ada kompresi Draco/Meshopt; tambahkan decoder bila GLB dikompresi.
-- Berkas GLB ada di `assets/models/`; aplikasi web harus menyajikannya di `/models/` (spec memakai `/models/mobil-bugatti-chiron.glb`).
+- Roda GLB tidak naik-turun mengikuti suspensi (hanya berputar dan berbelok).
+- Motor memakai raycast dua roda dengan torsi pemulih roll; belum condong saat berbelok.
