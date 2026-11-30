@@ -1,0 +1,2 @@
+# Berkas biner di atas 5 MB memakai Git LFS.
+assets/source/*.blend filter=lfs diff=lfs merge=lfs -text
