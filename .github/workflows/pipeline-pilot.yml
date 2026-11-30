@@ -1,0 +1,96 @@
+name: Pipeline pilot (manual)
+
+on:
+  workflow_dispatch:
+    inputs:
+      overture_release:
+        description: 'Rilis Overture (mis. 2026-10-21.0)'
+        required: true
+        default: '2026-10-21.0'
+      limit:
+        description: 'Batasi jumlah tile untuk uji cepat (kosongkan = semua)'
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+jobs:
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+        working-directory: tools/data-pipeline
+    env:
+      OVERTURE_RELEASE: ${{ inputs.overture_release }}
+      TILE_LIMIT: ${{ inputs.limit }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Pasang osmium-tool
+        run: sudo apt-get update && sudo apt-get install -y osmium-tool
+
+      - name: Pasang dependensi pipeline
+        run: |
+          python -m pip install -U pip
+          pip install -e '.[dev]'
+
+      - name: Uji unit
+        run: python -m pytest -q
+
+      - name: Cek URL sumber (dry-run)
+        run: |
+          mkdir -p logs
+          python -m bumi_pipeline.cli fetch --overture-release "$OVERTURE_RELEASE" --dry-run 2>&1 | tee logs/fetch-dryrun.log
+
+      - name: Fetch data nyata
+        run: python -m bumi_pipeline.cli fetch --overture-release "$OVERTURE_RELEASE" 2>&1 | tee logs/fetch.log
+
+      - name: Build chunk
+        run: |
+          ARGS=""
+          if [ -n "$TILE_LIMIT" ]; then ARGS="--limit $TILE_LIMIT"; fi
+          python -m bumi_pipeline.cli build --out data/out --workers 4 $ARGS 2>&1 | tee logs/build.log
+
+      - name: Validate
+        run: python -m bumi_pipeline.cli validate --out data/out 2>&1 | tee logs/validate.log
+
+      - name: Indeks pencarian
+        run: python -m bumi_pipeline.cli search-index --out data/out 2>&1 | tee logs/search-index.log
+
+      - name: Basemap
+        run: python -m bumi_pipeline.cli basemap --out data/out 2>&1 | tee logs/basemap.log
+
+      - name: Ringkasan
+        if: always()
+        run: |
+          {
+            echo '## Ringkasan pipeline pilot'
+            echo "Rilis Overture: $OVERTURE_RELEASE"
+            for f in logs/*.log; do
+              [ -f "$f" ] || continue
+              echo; echo "### $f"; echo '~~~'; tail -n 30 "$f"; echo '~~~'
+            done
+            R=$(find data/out -maxdepth 2 -name 'validate_report.json' 2>/dev/null | head -n 1)
+            if [ -n "$R" ]; then
+              echo; echo "### $R"; echo '~~~json'; head -c 3000 "$R"; echo; echo '~~~'
+            fi
+            echo; echo '### Ukuran keluaran'; echo '~~~'; du -sh data/out 2>/dev/null || echo 'belum ada'; echo '~~~'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Unggah hasil
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: pipeline-pilot-${{ github.run_number }}
+          path: |
+            tools/data-pipeline/logs/
+            tools/data-pipeline/data/out/
+          if-no-files-found: warn
+          retention-days: 7
