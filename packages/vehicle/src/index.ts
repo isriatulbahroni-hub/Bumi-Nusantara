@@ -1,6 +1,14 @@
 import type { GameContext, GameModule, ModuleKind } from '@bumi/core';
 
-/** Status modul untuk layar muat. Ganti ke 'real' saat implementasi asli menggantikan stub. */
+export * from './spec';
+export * from './specs';
+export * from './glb-map';
+export * from './model';
+
+/**
+ * Status modul untuk layar muat. TETAP 'mock' sampai `VehicleService` asli (Rapier) ada dan teruji.
+ * Ganti ke 'real' hanya setelah itu; jangan sebelum.
+ */
 export const VEHICLE_MODULE_KIND: ModuleKind = 'mock';
 
 /** Stub kendaraan: belum melakukan apa pun dan memakai layanan mock dari `@bumi/core`. Pemilik: A4. */
