@@ -136,9 +136,15 @@ async function main(): Promise<void> {
     mocks.game.advance(dt);
     for (const m of loaded) m.update(dt);
 
-    // Kamera mengorbit pelan di sekitar mobil kotak selama layar muat/awal.
-    camera.position.set(Math.cos(t * 0.2) * 14, 5, Math.sin(t * 0.2) * 14 + 1.5);
-    camera.lookAt(car.position);
+    // Bila sebuah modul (mis. kendaraan) mengendalikan kamera, kotak placeholder disembunyikan
+    // dan kamera orbit bawaan tidak dipakai. Modul menandainya lewat camera.userData.cameraController.
+    const cameraTaken = camera.userData['cameraController'] === true;
+    car.visible = !cameraTaken;
+    if (!cameraTaken) {
+      // Kamera mengorbit pelan di sekitar mobil kotak selama layar muat/awal.
+      camera.position.set(Math.cos(t * 0.2) * 14, 5, Math.sin(t * 0.2) * 14 + 1.5);
+      camera.lookAt(car.position);
+    }
     renderer?.render(scene, camera);
     requestAnimationFrame(frame);
   };

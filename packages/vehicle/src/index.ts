@@ -1,22 +1,24 @@
-import type { GameContext, GameModule, ModuleKind } from '@bumi/core';
+import type { GameModule, ModuleKind } from '@bumi/core';
+import { VehicleRuntime } from './service';
+import type { VehicleModuleOptions } from './service';
 
 export * from './spec';
 export * from './specs';
 export * from './glb-map';
 export * from './model';
+export * from './procedural';
+export * from './entity';
+export * from './physics';
+export { VehicleRuntime } from './service';
+export type { VehicleModuleOptions } from './service';
+
+/** Status modul untuk layar muat: kendaraan nyata (fisika Rapier, GLB, bensin, kamera, kontrol, audio). */
+export const VEHICLE_MODULE_KIND: ModuleKind = 'real';
 
 /**
- * Status modul untuk layar muat. TETAP 'mock' sampai `VehicleService` asli (Rapier) ada dan teruji.
- * Ganti ke 'real' hanya setelah itu; jangan sebelum.
+ * Modul kendaraan asli. Saat init, menggantikan `ctx.vehicle` dengan layanan nyata.
+ * Bawaan memunculkan satu Chiron yang langsung dikemudikan; gameplay (A6) dapat memakai `{ autoSpawn: false }`.
  */
-export const VEHICLE_MODULE_KIND: ModuleKind = 'mock';
-
-/** Stub kendaraan: belum melakukan apa pun dan memakai layanan mock dari `@bumi/core`. Pemilik: A4. */
-export function createVehicleModule(): GameModule {
-  return {
-    id: 'vehicle',
-    async init(_ctx: GameContext): Promise<void> {},
-    update(_dt: number): void {},
-    dispose(): void {},
-  };
+export function createVehicleModule(opts: VehicleModuleOptions = {}): GameModule {
+  return new VehicleRuntime(opts);
 }
