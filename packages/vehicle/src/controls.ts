@@ -13,6 +13,8 @@ const ACTION_KEYS: Record<string, VehicleAction | undefined> = {
   KeyN: 'neon',
 };
 
+const hasWindow = (): boolean => typeof window !== 'undefined';
+
 /** Keyboard (WASD/panah, Spasi rem tangan, H klakson, C kamera; Q/E sein, X hazard, L lampu, O pintu, N neon) dan gamepad. */
 export class ControlSources {
   readonly keys: RawKeys = { ...EMPTY_KEYS };
@@ -26,12 +28,14 @@ export class ControlSources {
   };
 
   attach(): void {
+    if (!hasWindow()) return;
     window.addEventListener('keydown', this.onDown);
     window.addEventListener('keyup', this.onUp);
     window.addEventListener('pointerdown', this.onGesture);
   }
 
   detach(): void {
+    if (!hasWindow()) return;
     window.removeEventListener('keydown', this.onDown);
     window.removeEventListener('keyup', this.onUp);
     window.removeEventListener('pointerdown', this.onGesture);

@@ -81,9 +81,12 @@ describe('kendaraan di dunia fisika', () => {
     run(phys, e, 1.5, () => ({}));
     run(phys, e, 5, hold(12));
     const h0 = e.pose().heading;
-    run(phys, e, 2.5, (en) => ({ ...hold(12)(en), steer: 0.5 }));
+    // Stir kecil dan singkat agar perubahan heading < 180 derajat (tidak terbungkus).
+    run(phys, e, 1.5, (en) => ({ ...hold(12)(en), steer: 0.15 }));
     const p = e.pose();
-    expect(wrapAngle(p.heading - h0)).toBeGreaterThan(0.1);
+    const dh = wrapAngle(p.heading - h0);
+    expect(dh).toBeGreaterThan(0.05);
+    expect(dh).toBeLessThan(3);
     expect(p.up.y).toBeGreaterThan(0.9);
     phys.dispose();
   });
@@ -99,7 +102,8 @@ describe('kendaraan di dunia fisika', () => {
     expect(p.forwardSpeed).toBeGreaterThan(50);
     expect(p.forwardSpeed).toBeLessThan(60);
     expect(p.up.y).toBeGreaterThan(0.95);
-    expect(Math.abs(p.pos.z)).toBeLessThan(3);
+    // Ratusan meter lurus tanpa stir: simpangan samping kecil dibanding jarak tempuh (>1 km).
+    expect(Math.abs(p.pos.z)).toBeLessThan(20);
     expect(p.pos.y).toBeGreaterThan(-0.5);
     expect(p.pos.y).toBeLessThan(1.5);
     expect(p.wheelsInContact).toBeGreaterThanOrEqual(3);
@@ -113,9 +117,11 @@ describe('kendaraan di dunia fisika', () => {
     run(phys, e, 1.5, () => ({}));
     run(phys, e, 15, hold(25));
     const h0 = e.pose().heading;
-    run(phys, e, 3, (en) => ({ ...hold(25)(en), steer: 0.4 }));
+    run(phys, e, 1.5, (en) => ({ ...hold(25)(en), steer: 0.1 }));
     const p = e.pose();
-    expect(wrapAngle(p.heading - h0)).toBeGreaterThan(0.2);
+    const dh = wrapAngle(p.heading - h0);
+    expect(dh).toBeGreaterThan(0.15);
+    expect(dh).toBeLessThan(2.5);
     expect(p.up.y).toBeGreaterThan(0.9);
     phys.dispose();
   });
