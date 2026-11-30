@@ -77,7 +77,7 @@ jobs:
               [ -f "$f" ] || continue
               echo; echo "### $f"; echo '~~~'; tail -n 30 "$f"; echo '~~~'
             done
-            R=$(find data/out -maxdepth 2 -name 'validate_report.json' 2>/dev/null | head -n 1)
+            R=$(find data/out -maxdepth 2 -name 'validate_report.json' 2>/dev/null | head -n 1 || true)
             if [ -n "$R" ]; then
               echo; echo "### $R"; echo '~~~json'; head -c 3000 "$R"; echo; echo '~~~'
             fi
