@@ -17,3 +17,6 @@ data/out/
 *.pmtiles
 *.tif
 *.parquet
+
+# Vercel CLI
+.vercel/
