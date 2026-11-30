@@ -40,7 +40,10 @@ def test_poi_and_landcover_classes():
     assert C.osm_poi_kind({"amenity": "fuel"}) == "spbu"
     assert C.osm_poi_kind({"amenity": "marketplace"}) == "pasar"
     assert C.osm_poi_kind({"barrier": "toll_booth"}) == "gerbang_tol"
-    assert C.overture_place_kind("gas_station") == "spbu"
+    # Overture v2.0.0: taxonomy (primary, hierarchy) + basic_category; `categories` sudah dihapus
+    gas = {"primary": "gas_station", "alternates": None,
+           "hierarchy": ["travel_and_transportation", "automotive_and_ground_transport", "fueling_station", "gas_station"]}
+    assert C.overture_place_kind(gas, "gas_station") == "spbu"
     assert C.osm_landcover({"landuse": "paddy"}) == "paddy"
     assert C.osm_landcover({"crop": "oil_palm", "landuse": "farmland"}) == "oilpalm"
     assert C.osm_landcover({"natural": "wetland", "wetland": "mangrove"}) == "mangrove"
