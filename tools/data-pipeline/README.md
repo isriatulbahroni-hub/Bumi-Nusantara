@@ -6,9 +6,10 @@ indeks pencarian `geo_index`, dan basemap PMTiles. Dokumentasi lengkap: `docs/mo
 ```bash
 cd tools/data-pipeline
 pip install -e '.[dev]'
-python -m pytest                      # uji pada data sintetis (tanpa jaringan)
+python -m pytest                      # uji pada data SINTETIS (tanpa jaringan)
 python -m bumi_pipeline.cli --help    # atau: bumi-pipeline --help
+python samples/make_samples.py        # buat 3 chunk contoh sintetis di samples/synthetic/
 ```
 
 Perintah: `fetch`, `build`, `search-index`, `basemap`, `validate`. Data masuk/keluar di `data/raw`, `data/work`, `data/out` (di-gitignore).
-`samples/synthetic/` berisi tiga chunk SINTETIS (karangan, bukan data nyata) hasil uji.
+Belum ada chunk dari data nyata: `fetch` dan pilot Jagorawi belum dijalankan (lihat keterbatasan di dokumen modul).
