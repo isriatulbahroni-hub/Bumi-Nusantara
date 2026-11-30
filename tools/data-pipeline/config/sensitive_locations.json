@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "comment": "Daftar lokasi sensitif yang detail bangunannya dihilangkan dari chunk (bangunan, POI, dan indeks pencarian di dalam area). Daftar ini sengaja KOSONG: isi dan putuskan kebijakannya bersama Ron/Arsitek. Entri contoh di bawah nonaktif.",
+  "locations": [
+    {
+      "id": "contoh-nonaktif",
+      "enabled": false,
+      "type": "circle",
+      "center_lnglat": [106.85, -6.40],
+      "radius_m": 100,
+      "note": "Contoh format. type bisa 'circle' (center_lnglat + radius_m) atau 'polygon' (ring_lnglat: [[lng,lat],...])."
+    }
+  ]
+}
