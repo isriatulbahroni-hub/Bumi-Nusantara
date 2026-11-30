@@ -28,7 +28,9 @@ _STATE: State | None = None
 
 
 def _inputs(raw: Path) -> dict[str, list[Path]]:
-    g = lambda sub, pats: sorted(p for pat in pats for p in (raw / sub).glob(pat)) if (raw / sub).exists() else []
+    # set(): berkas seperti area.osm.pbf cocok dengan "*.pbf" dan "*.osm.pbf"; tanpa dedup ia terbaca dua kali
+    # (waktu baca ganda dan fitur OSM terduplikasi).
+    g = lambda sub, pats: sorted({p for pat in pats for p in (raw / sub).glob(pat)}) if (raw / sub).exists() else []
     return {
         "osm": g("osm", ["*.pbf", "*.osm", "*.osm.xml", "*.osm.pbf"]),
         "dem": g("dem", ["*.tif"]),
