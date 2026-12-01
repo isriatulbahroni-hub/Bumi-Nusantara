@@ -111,21 +111,23 @@ def read_overture_buildings(path: Path, bbox) -> list[dict]:
     geoms = shapely.from_wkb(np.array(tbl["geometry"], dtype=object))
     bb = box(*bbox)
     keep = shapely.intersects(geoms, bb)
-    out = []
     items = []
+    # Kolom kosong dibuat SEKALI. (Dulu `tbl.get(k, [None] * len(geoms))` membuat list sepanjang seluruh data
+    # di setiap bangunan: O(N^2), berjam-jam untuk jutaan bangunan.)
+    none_col = [None] * len(geoms)
+    col = {k: tbl.get(k) or none_col for k in ("id", "height", "num_floors", "class", "subtype", "roof_shape")}
     for i in np.flatnonzero(keep):
         g = geoms[i]
         if g.geom_type not in ("Polygon", "MultiPolygon") or g.is_empty:
             continue
         # class lebih spesifik dari subtype; coba class dulu lalu subtype (lihat classify.overture_building_use)
-        use = C.overture_building_use(tbl.get("class", [None] * len(geoms))[i],
-                                      tbl.get("subtype", [None] * len(geoms))[i])
-        rid = tbl["id"][i] if "id" in tbl else None
+        use = C.overture_building_use(col["class"][i], col["subtype"][i])
+        rid = col["id"][i]
         items.append({
             "geom": g, "id": f"b_{rid}" if rid else None, "use": use,
-            "height": tbl.get("height", [None] * len(geoms))[i],
-            "levels": tbl.get("num_floors", [None] * len(geoms))[i],
-            "roof": tbl.get("roof_shape", [None] * len(geoms))[i], "addr": "", "src": "overture",
+            "height": col["height"][i],
+            "levels": col["num_floors"][i],
+            "roof": col["roof_shape"][i], "addr": "", "src": "overture",
         })
     out = _project(items)
     log.info("Overture buildings: %d dalam bbox", len(out))
