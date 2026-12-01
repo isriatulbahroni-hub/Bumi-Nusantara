@@ -1,17 +1,18 @@
-export {
-  WORLD_MODULE_KIND,
-  createWorldModule,
-  type WorldModule,
-  type WorldModuleOptions,
-} from './module';
-export {
-  WorldService,
-  type BuildingFootprint,
-  type WorldChunkCollision,
-  type WorldServiceOptions,
-  type WorldStats,
-} from './world-service';
-export { Atmosphere } from './atmosphere';
+import type { GameContext, GameModule, ModuleKind } from '@bumi/core';
+
+/** Status modul untuk layar muat. Ganti ke 'real' saat module.ts (WorldService) sudah masuk. */
+export const WORLD_MODULE_KIND: ModuleKind = 'mock';
+
+/** Stub render dunia sementara: belum melakukan apa pun. Pemilik: A3. */
+export function createWorldModule(): GameModule {
+  return {
+    id: 'world',
+    async init(_ctx: GameContext): Promise<void> {},
+    update(_dt: number): void {},
+    dispose(): void {},
+  };
+}
+
 export {
   sunState,
   weatherAt,
