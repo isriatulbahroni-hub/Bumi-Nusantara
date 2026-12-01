@@ -11,9 +11,10 @@ import {
 } from 'three';
 import type { ChunkId, Vec3 } from '@bumi/core';
 import type { BuiltChunk } from './build-chunk';
-import { terrainBand, vegBand, vegetationFraction, type LodConfig, type VegBand } from './lod';
+import { vegBandBudget, vegBandMaxSpecies, visibleParts, type LodConfig, type VegBand } from './lod';
 import type { WorldMaterials } from './materials';
 import type { MeshData } from './mesh';
+import { planVegetation } from './render-plan';
 import { INSTANCE_STRIDE, SPECIES, type Species } from './vegetation';
 import { buildSpeciesBillboard, buildSpeciesNear } from './vegetation-protos';
 
@@ -66,6 +67,17 @@ const pTmp = new Vector3();
 const sTmp = new Vector3();
 const mTmp = new Matrix4();
 
+const VEG_BANDS: readonly VegBand[] = ['near', 'mid', 'far'];
+
+/** Hitungan objek yang benar-benar terlihat di grup chunk (dipakai uji anggaran sebagai pembanding rencana). */
+export interface ChunkRenderStats {
+  drawCalls: number;
+  triangles: number;
+  /** Mesh terlihat yang membuang bayangan: biaya tambahan lintasan bayangan. */
+  shadowDrawCalls: number;
+  shadowTriangles: number;
+}
+
 /**
  * Satu chunk di scene three. Menyimpan mesh hasil worker dan mengatur visibilitas menurut
  * jarak ke fokus (LOD medan, jarak gambar bangunan/POI/lampu, vegetasi dekat/tengah/jauh).
@@ -87,7 +99,7 @@ export class ChunkView {
     private readonly built: BuiltChunk,
     private readonly mats: WorldMaterials,
     private readonly protos: VegProtos,
-    private readonly lod: LodConfig,
+    private lod: LodConfig,
     initialDistance: number,
   ) {
     this.group.name = `chunk ${id.x}/${id.y}`;
@@ -119,19 +131,73 @@ export class ChunkView {
 
   /** Jarak fokus ke pusat chunk dalam satuan chunk. */
   setDistance(d: number): void {
-    const tb = terrainBand(d, this.lod);
+    const parts = visibleParts(d, this.lod);
     this.terrain.forEach((m, i) => {
-      if (m) m.visible = i === tb;
+      if (m) m.visible = i === parts.terrain;
     });
     const show = (m: Mesh | null, on: boolean): void => {
       if (m) m.visible = on;
     };
-    show(this.roads, d < this.lod.terrainMid);
-    show(this.lamps, d < this.lod.lampDist);
-    show(this.walls, d < this.lod.buildingDist);
-    show(this.roofs, d < this.lod.buildingDist);
-    show(this.pois, d < this.lod.poiDist);
-    this.showVegetation(vegBand(d, this.lod));
+    show(this.roads, parts.roads);
+    show(this.lamps, parts.lamps);
+    show(this.walls, parts.buildings);
+    show(this.roofs, parts.buildings);
+    show(this.pois, parts.pois);
+    this.showVegetation(parts.vegetation);
+  }
+
+  /**
+   * Terapkan preset kualitas baru tanpa membangun ulang geometri: mesh medan, jalan, bangunan, dan POI
+   * dipertahankan (hasil worker tidak bergantung pada preset). Yang berubah hanya jarak LOD (lewat
+   * setDistance), bendera bayangan, dan pita vegetasi yang anggaran segitiga atau batas jenisnya berbeda.
+   * Mengembalikan jumlah pita vegetasi yang dibuang agar dibangun ulang secara lazy.
+   */
+  applyLod(next: LodConfig, distance: number): { vegetationBandsRebuilt: number } {
+    const prev = this.lod;
+    this.lod = next;
+    if (prev.shadows !== next.shadows) {
+      for (const m of [this.walls, this.roofs]) {
+        if (!m) continue;
+        m.castShadow = next.shadows;
+        m.receiveShadow = next.shadows;
+      }
+    }
+    let rebuilt = 0;
+    for (const band of VEG_BANDS) {
+      const meshes = this.vegMeshes.get(band);
+      if (!meshes) continue;
+      if (
+        vegBandBudget(band, prev) === vegBandBudget(band, next) &&
+        vegBandMaxSpecies(band, prev) === vegBandMaxSpecies(band, next)
+      )
+        continue;
+      for (const m of meshes) {
+        this.group.remove(m);
+        m.dispose();
+      }
+      this.vegMeshes.delete(band);
+      if (this.currentVeg === band) this.currentVeg = null;
+      rebuilt++;
+    }
+    this.setDistance(distance);
+    return { vegetationBandsRebuilt: rebuilt };
+  }
+
+  /** Jumlah draw call dan segitiga yang saat ini terlihat di grup ini. */
+  renderStats(): ChunkRenderStats {
+    const s: ChunkRenderStats = { drawCalls: 0, triangles: 0, shadowDrawCalls: 0, shadowTriangles: 0 };
+    for (const child of this.group.children) {
+      if (!(child instanceof Mesh) || !child.visible) continue;
+      const perInstance = (child.geometry.index?.count ?? 0) / 3;
+      const t = perInstance * (child instanceof InstancedMesh ? child.count : 1);
+      s.drawCalls++;
+      s.triangles += t;
+      if (child.castShadow) {
+        s.shadowDrawCalls++;
+        s.shadowTriangles += t;
+      }
+    }
+    return s;
   }
 
   private showVegetation(band: VegBand): void {
@@ -147,25 +213,14 @@ export class ChunkView {
   }
 
   private createVegetation(band: VegBand): InstancedMesh[] {
-    const lod = this.lod;
-    const budget =
-      band === 'near' ? lod.vegTrisNear : band === 'mid' ? lod.vegTrisMid : lod.vegTrisFar;
     const full = band === 'near';
-    const species = SPECIES.filter((sp) => (this.built.vegetation[sp]?.length ?? 0) > 0);
-    const counts = species.map((sp) => (this.built.vegetation[sp]?.length ?? 0) / INSTANCE_STRIDE);
-    const tris = species.map((sp) =>
-      full ? this.protos[sp].nearTris : this.protos[sp].billboardTris,
-    );
-    const frac = vegetationFraction(counts, tris, budget);
     const out: InstancedMesh[] = [];
-    species.forEach((sp, k) => {
-      const arr = this.built.vegetation[sp];
-      if (!arr) return;
-      const n = Math.floor((counts[k] ?? 0) * frac);
-      if (n <= 0) return;
-      const geo = full ? this.protos[sp].near : this.protos[sp].billboard;
-      const im = new InstancedMesh(geo, this.mats.veg, n);
-      for (let i = 0; i < n; i++) {
+    for (const p of planVegetation(this.built.vegetation, this.protos, band, this.lod)) {
+      const arr = this.built.vegetation[p.species];
+      if (!arr) continue;
+      const geo = full ? this.protos[p.species].near : this.protos[p.species].billboard;
+      const im = new InstancedMesh(geo, this.mats.veg, p.count);
+      for (let i = 0; i < p.count; i++) {
         const o = i * INSTANCE_STRIDE;
         const x = arr[o] ?? 0;
         const y = arr[o + 1] ?? 0;
@@ -184,7 +239,7 @@ export class ChunkView {
       im.visible = false;
       this.group.add(im);
       out.push(im);
-    });
+    }
     return out;
   }
 

@@ -6,6 +6,7 @@ import { buildPois } from './poi-builder';
 import { buildRoads } from './road-builder';
 import { samplePath } from './road-path';
 import { TERRAIN_STRIDES, buildTerrainLod, terrainSeed } from './terrain-builder';
+import { stitchEdgeHeights } from './terrain-stitch';
 import { buildBlockedGrid, scatterVegetation, type Species } from './vegetation';
 
 /** Hasil pembangunan satu chunk: semua buffer siap ditempel ke three (tanpa objek three). */
@@ -61,7 +62,8 @@ export function buildChunk(chunk: ChunkV1, now: () => number = () => Date.now())
   const t0 = now();
   const sizeM = CHUNK_SIZE_M;
   const res = chunk.terrain.res;
-  const heights = decodeHeights(chunk.terrain);
+  // Tepi dijahit ke profil stride terkasar agar semua LOD dan kedua sisi batas chunk berimpit (tanpa celah).
+  const heights = stitchEdgeHeights(decodeHeights(chunk.terrain), res);
   const heightAt = makeHeightFn(heights, res, sizeM);
   const raster = rasterizeLandcover(chunk, sizeM);
   const seed = terrainSeed(chunk.id);

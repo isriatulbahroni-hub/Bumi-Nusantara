@@ -26,6 +26,7 @@ import { makeHeightFn } from './build-chunk';
 import { NO_LANDCOVER, RASTER_RES, rasterizeLandcover } from './landcover';
 import { pointInRing, polygonArea, ringBounds, type Bounds } from './polygon';
 import { roadDims, samplePath, type PathPoint } from './road-path';
+import { stitchEdgeHeights } from './terrain-stitch';
 
 export interface RebaseEvent {
   /** Tambahkan ke posisi setiap objek dunia di luar world. */
@@ -124,7 +125,8 @@ export class WorldService implements IWorldService {
   // ---------- isi data ----------
 
   addChunk(chunk: ChunkV1): void {
-    const heights = decodeHeights(chunk.terrain);
+    // Tinggi yang sama dengan mesh medan (tepi dijahit), supaya fisika kendaraan tidak menyimpang dari tampilan.
+    const heights = stitchEdgeHeights(decodeHeights(chunk.terrain), chunk.terrain.res);
     this.entries.set(chunkKey(chunk.id), {
       id: { z: chunk.id.z, x: chunk.id.x, y: chunk.id.y },
       chunk,

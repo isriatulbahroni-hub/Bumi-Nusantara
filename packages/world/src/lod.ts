@@ -19,11 +19,26 @@ export interface LodConfig {
   vegTrisNear: number;
   vegTrisMid: number;
   vegTrisFar: number;
+  /**
+   * Batas jumlah jenis pohon yang digambar per chunk pada tiap pita. Satu jenis = satu InstancedMesh
+   * = satu draw call, jadi tanpa batas ini chunk hutan campuran (8 jenis) menghabiskan draw call.
+   * Jenis yang dipertahankan adalah yang paling banyak instansnya.
+   */
+  vegSpeciesNear: number;
+  vegSpeciesMid: number;
+  vegSpeciesFar: number;
   shadows: boolean;
   shadowMapSize: number;
   rainDrops: number;
 }
 
+/*
+ * Penyetelan anggaran (docs/DESIGN.md bagian 11), batas atas dari geometri radius, bukan hasil ukur:
+ * tanpa batas jenis, draw call preset tinggi di radius 8 bisa mencapai ~2079 (anggaran 1500) bila tiap
+ * chunk punya 8 jenis pohon. Dengan batas jenis di bawah, batas atas utama menjadi ~184 / ~448 / ~1069
+ * (rendah / sedang / tinggi) sebelum lintasan bayangan dan 2 objek tetap (langit, hujan).
+ * Uji `budget.test.ts` mengukur angka sebenarnya pada chunk fixture dan menggagalkan uji bila melebihi.
+ */
 const BY_PRESET: Readonly<Record<QualityPreset, Omit<LodConfig, 'budget' | 'radius'>>> = {
   low: {
     terrainNear: 1.2,
@@ -36,6 +51,9 @@ const BY_PRESET: Readonly<Record<QualityPreset, Omit<LodConfig, 'budget' | 'radi
     vegTrisNear: 12_000,
     vegTrisMid: 2_000,
     vegTrisFar: 800,
+    vegSpeciesNear: 8,
+    vegSpeciesMid: 3,
+    vegSpeciesFar: 2,
     shadows: false,
     shadowMapSize: 0,
     rainDrops: 600,
@@ -51,6 +69,9 @@ const BY_PRESET: Readonly<Record<QualityPreset, Omit<LodConfig, 'budget' | 'radi
     vegTrisNear: 30_000,
     vegTrisMid: 5_000,
     vegTrisFar: 2_000,
+    vegSpeciesNear: 8,
+    vegSpeciesMid: 4,
+    vegSpeciesFar: 2,
     shadows: true,
     shadowMapSize: 1024,
     rainDrops: 1200,
@@ -66,6 +87,9 @@ const BY_PRESET: Readonly<Record<QualityPreset, Omit<LodConfig, 'budget' | 'radi
     vegTrisNear: 50_000,
     vegTrisMid: 6_000,
     vegTrisFar: 2_000,
+    vegSpeciesNear: 8,
+    vegSpeciesMid: 4,
+    vegSpeciesFar: 2,
     shadows: true,
     shadowMapSize: 2048,
     rainDrops: 2500,
@@ -86,6 +110,37 @@ export function terrainBand(d: number, c: LodConfig): TerrainBand {
 
 export function vegBand(d: number, c: LodConfig): VegBand {
   return d < c.vegNearDist ? 'near' : d < c.vegMidDist ? 'mid' : 'far';
+}
+
+/** Anggaran segitiga vegetasi per chunk untuk satu pita. */
+export function vegBandBudget(band: VegBand, c: LodConfig): number {
+  return band === 'near' ? c.vegTrisNear : band === 'mid' ? c.vegTrisMid : c.vegTrisFar;
+}
+
+/** Batas jumlah jenis pohon per chunk untuk satu pita. */
+export function vegBandMaxSpecies(band: VegBand, c: LodConfig): number {
+  return band === 'near' ? c.vegSpeciesNear : band === 'mid' ? c.vegSpeciesMid : c.vegSpeciesFar;
+}
+
+/** Bagian chunk yang digambar pada jarak tertentu. Satu-satunya aturan visibilitas (dipakai ChunkView dan uji anggaran). */
+export interface VisibleParts {
+  terrain: TerrainBand;
+  roads: boolean;
+  lamps: boolean;
+  buildings: boolean;
+  pois: boolean;
+  vegetation: VegBand;
+}
+
+export function visibleParts(d: number, c: LodConfig): VisibleParts {
+  return {
+    terrain: terrainBand(d, c),
+    roads: d < c.terrainMid,
+    lamps: d < c.lampDist,
+    buildings: d < c.buildingDist,
+    pois: d < c.poiDist,
+    vegetation: vegBand(d, c),
+  };
 }
 
 /**

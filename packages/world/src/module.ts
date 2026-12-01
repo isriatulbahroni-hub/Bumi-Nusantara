@@ -23,6 +23,7 @@ import {
 import { ChunkView, buildVegProtos, disposeVegProtos, type VegProtos } from './chunk-view';
 import { lodConfig, type LodConfig } from './lod';
 import { WorldMaterials, makeDetailTexture } from './materials';
+import { planQualityChange } from './quality-change';
 import { chunkDistance, chunksAround, shouldUnload } from './streaming';
 import { WorldService } from './world-service';
 
@@ -126,8 +127,8 @@ export class WorldRuntime implements GameModule {
 
     const fresh = this.tick && performance.now() - this.tick.at < TICK_FRESH_MS;
     const clock = fresh && this.tick ? this.tick : ctx.game.getClock();
-    atmosphere.setClock(clock.day, clock.hour);
-    atmosphere.update(dt);
+    this.atmosphere?.setClock(clock.day, clock.hour);
+    this.atmosphere?.update(dt);
 
     if (!this.service.hasFocus) this.service.trackFocus(ctx.camera.position);
 
@@ -186,11 +187,32 @@ export class WorldRuntime implements GameModule {
     }
   }
 
-  /** Ganti preset: chunk dibongkar lalu dimuat ulang dengan anggaran baru. */
+  /**
+   * Ganti preset tanpa memuat ulang chunk. Geometri hasil worker tidak bergantung pada preset, jadi chunk
+   * di dalam radius baru dipertahankan (view yang sama, tanpa unduh dan bangun ulang) dan hanya LOD,
+   * bayangan, serta pita vegetasi yang anggarannya berbeda yang disesuaikan. Chunk di luar radius baru
+   * dibongkar; chunk baru (radius membesar) dimuat oleh streaming biasa.
+   */
   private applyQuality(ctx: GameContext): void {
-    this.unloadAll();
-    this.queue.length = 0;
     this.setupQuality(ctx);
+    const next = this.lod;
+    if (!next) return;
+    const origin = this.service.origin;
+    const focus = this.service.focus;
+    const plan = planQualityChange(
+      [...this.slots].map(([key, slot]) => ({
+        key,
+        dist: chunkDistance(origin, focus, slot.id),
+        ready: slot.view !== null,
+      })),
+      next,
+    );
+    for (const key of plan.unload) this.unload(key);
+    for (const key of plan.restyle) {
+      const slot = this.slots.get(key);
+      if (!slot?.view) continue;
+      slot.view.applyLod(next, chunkDistance(origin, focus, slot.id));
+    }
     this.stream();
   }
 
