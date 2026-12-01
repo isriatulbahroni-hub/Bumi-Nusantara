@@ -1,18 +1,20 @@
-import type { GameContext, GameModule, ModuleKind } from '@bumi/core';
+import type { GameModule, ModuleKind } from '@bumi/core';
+import { WorldRuntime, type WorldModuleOptions } from './module';
 
-/** Status modul untuk layar muat. Ganti ke 'real' saat module.ts (WorldService) sudah masuk. */
-export const WORLD_MODULE_KIND: ModuleKind = 'mock';
+/** Status modul untuk layar muat. */
+export const WORLD_MODULE_KIND: ModuleKind = 'real';
 
-/** Stub render dunia sementara: belum melakukan apa pun. Pemilik: A3. */
-export function createWorldModule(): GameModule {
-  return {
-    id: 'world',
-    async init(_ctx: GameContext): Promise<void> {},
-    update(_dt: number): void {},
-    dispose(): void {},
-  };
+/** Modul render dunia nyata. Pemilik: A3. Memasang `IWorldService` ke `ctx.world` saat init. */
+export function createWorldModule(options: WorldModuleOptions = {}): GameModule {
+  return new WorldRuntime(options);
 }
 
+export { WorldRuntime, type WorldModuleOptions } from './module';
+export { WorldService, type BuildingFootprint, type RebaseEvent } from './world-service';
+export { Atmosphere, type AtmosphereState } from './atmosphere';
+export { ChunkView, buildVegProtos, geometryFrom } from './chunk-view';
+export { WorldMaterials, makeDetailTexture } from './materials';
+export { chunkDistance, chunksAround, shouldUnload, type WantedChunk } from './streaming';
 export {
   sunState,
   weatherAt,
