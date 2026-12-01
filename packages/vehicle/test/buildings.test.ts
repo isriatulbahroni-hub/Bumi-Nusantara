@@ -10,7 +10,8 @@ const square = (s: number, y = 0) => [
   { x: 0, y, z: -s },
 ];
 
-const CHUNK: ChunkId = { x: 0, y: 0, z: 0 };
+/** `z` pada ChunkId bertipe literal 15 (lihat packages/core/src/types.ts). */
+const CHUNK: ChunkId = { x: 0, y: 0, z: 15 };
 
 /** Ambil mesh atau gagalkan uji (tanpa non-null assertion, dilarang ESLint strict). */
 function mesh(items: Parameters<typeof buildWallMesh>[0]): WallMesh {
