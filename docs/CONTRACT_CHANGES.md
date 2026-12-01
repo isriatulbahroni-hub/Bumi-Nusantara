@@ -45,3 +45,11 @@ Format entri:
 - Usulan: tambah ke `GameEvents` `'world:rebased': { shift: Vec3; origin: Mercator }`; `shift` ditambahkan ke posisi setiap objek dunia di luar world. A3 memancarkannya setelah `rebaseOrigin`. Prioritas rendah selama semua modul memakai polling seperti A4. Sementara itu `WorldService.onRebase(cb)` tersedia tanpa mengubah kontrak.
 - Dampak ke agen lain: A6, A8 (dan A1 untuk kamera) bila tidak memakai polling.
 - Status: usulan
+
+## CC-5: Klien API asli: RPC tambahan dan pemasangan `ctx.api`
+- Dari: A5
+- Tanggal: 2026-12-01
+- Masalah: Server sudah punya RPC `claim_daily_reward`, `buy_vehicle`, `list_property`, `place_order_market` (dan `study_education`, `report_building`) yang belum ada di `IApiClient`. Klien asli juga perlu menggantikan `ctx.api` (mock) saat aplikasi dibuka.
+- Usulan (tanda tangan TypeScript): tambahkan ke `IApiClient`: `claimDailyReward(): Promise<ApiResult<{cash:number; reward:number; streak:number}>>`; `buyVehicle(specId: string): Promise<ApiResult<{cash:number; vehicleId:string; specId:string}>>`; `listProperty(buildingId: BuildingId, kind: 'sale'|'rent', price: number): Promise<ApiResult<PropertyCard>>`; `placeOrderMarket(item: string, side: 'buy'|'sell', qty: number): Promise<ApiResult<{cash:number; qtyHeld:number; price:number; total:number}>>`. Izinkan modul `api` mengganti `ctx.api` saat `init` (seperti CC-3 untuk `ctx.vehicle`). `apps/web` membuat klien supabase-js dari `VITE_SUPABASE_URL` dan `VITE_SUPABASE_ANON_KEY` lalu memberikannya ke `createApiModule({ supabase })`.
+- Dampak ke agen lain: A1 (kontrak dan pemasangan di apps/web, dependensi `@supabase/supabase-js` di apps/web), A6 (memakai RPC baru), `MockApiClient` perlu metode yang sama.
+- Status: usulan
