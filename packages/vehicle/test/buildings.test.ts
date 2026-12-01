@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { ChunkId } from '@bumi/core';
 import { buildWallMesh, readFootprints } from '../src/buildings';
 import type { WallMesh } from '../src/buildings';
 
@@ -8,6 +9,8 @@ const square = (s: number, y = 0) => [
   { x: s, y, z: -s },
   { x: 0, y, z: -s },
 ];
+
+const CHUNK: ChunkId = { x: 0, y: 0, z: 0 };
 
 /** Ambil mesh atau gagalkan uji (tanpa non-null assertion, dilarang ESLint strict). */
 function mesh(items: Parameters<typeof buildWallMesh>[0]): WallMesh {
@@ -56,7 +59,7 @@ describe('buildWallMesh', () => {
 
 describe('readFootprints', () => {
   it('kosong bila dunia tidak punya metodenya atau metode gagal', () => {
-    expect(readFootprints({}, { x: 0, y: 0 })).toEqual([]);
+    expect(readFootprints({}, CHUNK)).toEqual([]);
     expect(
       readFootprints(
         {
@@ -64,10 +67,10 @@ describe('readFootprints', () => {
             throw new Error('x');
           },
         },
-        { x: 0, y: 0 },
+        CHUNK,
       ),
     ).toEqual([]);
-    expect(readFootprints({ getChunkBuildingFootprints: () => null }, { x: 0, y: 0 })).toEqual([]);
+    expect(readFootprints({ getChunkBuildingFootprints: () => null }, CHUNK)).toEqual([]);
   });
 
   it('memanggil metode dengan this yang benar', () => {
@@ -77,6 +80,6 @@ describe('readFootprints', () => {
         return this.tag === 'w' ? [{ ring: square(5), height: 3 }] : [];
       },
     };
-    expect(readFootprints(world, { x: 1, y: 2 })).toHaveLength(1);
+    expect(readFootprints(world, CHUNK)).toHaveLength(1);
   });
 });
