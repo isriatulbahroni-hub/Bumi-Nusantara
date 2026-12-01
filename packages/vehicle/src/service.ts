@@ -2,6 +2,7 @@ import type { ChunkId, GameContext, GameModule, IVehicleService, Vec3, VehicleHa
 import { Box3, Group } from 'three';
 import { resolveModelUrl } from './assets';
 import { EngineAudio } from './audio';
+import { readFootprints } from './buildings';
 import { CameraRig } from './camera';
 import { ControlSources, TouchPad } from './controls';
 import type { VehicleAction } from './controls';
@@ -40,6 +41,15 @@ interface Slot {
 }
 
 const chunkKey = (id: ChunkId): string => `${id.x}_${id.y}`;
+
+/**
+ * Kirim `vehicle:fuel` (CC-1). Tipe event belum ada di `GameEvents` core, jadi dikirim lewat cast;
+ * hapus cast ini setelah Arsitek menyetujui CC-1.
+ */
+function emitFuelEvent(bus: unknown, handle: VehicleHandle, status: FuelStatus, liters: number): void {
+  if (status === 'ok') return;
+  (bus as { emit(event: string, payload: unknown): void }).emit('vehicle:fuel', { handle, status, liters });
+}
 
 function loadingGone(): boolean {
   const el = document.getElementById('loading');
@@ -86,8 +96,11 @@ export class VehicleRuntime implements GameModule, IVehicleService {
     const phys = this.phys;
     this.offs.push(
       ctx.bus.on('chunk:loaded', ({ id }) => {
+        const key = chunkKey(id);
         const data = ctx.world.getChunkCollisionData(id);
-        if (data) phys.addChunk(chunkKey(id), data);
+        if (data) phys.addChunk(key, data);
+        // Selalu dipanggil: daftar kosong membuang collider bangunan lama (CC-2).
+        phys.addBuildings(key, readFootprints(ctx.world, id));
       }),
       ctx.bus.on('chunk:unloaded', ({ id }) => phys.removeChunk(chunkKey(id))),
     );
@@ -144,7 +157,10 @@ export class VehicleRuntime implements GameModule, IVehicleService {
     while (this.acc >= FIXED_DT && steps < 6) {
       for (const s of this.slots.values()) {
         const st = s.entity.fixedStep(FIXED_DT);
-        if (st) for (const cb of this.fuelListeners) cb(s.entity.handle, st);
+        if (st) {
+          for (const cb of this.fuelListeners) cb(s.entity.handle, st);
+          emitFuelEvent(ctx.bus, s.entity.handle, st, s.entity.fuel.liters);
+        }
       }
       phys.step();
       this.acc -= FIXED_DT;
@@ -332,7 +348,7 @@ export class VehicleRuntime implements GameModule, IVehicleService {
 
   // ---------- Tambahan (bukan kontrak) ----------
 
-  /** Berlangganan perubahan status bensin (menunggu event `vehicle:fuel`, lihat CC-1). */
+  /** Berlangganan perubahan status bensin (sama dengan event `vehicle:fuel` di bus, lihat CC-1). */
   onFuelStatus(cb: (handle: VehicleHandle, status: FuelStatus) => void): () => void {
     this.fuelListeners.add(cb);
     return () => this.fuelListeners.delete(cb);
