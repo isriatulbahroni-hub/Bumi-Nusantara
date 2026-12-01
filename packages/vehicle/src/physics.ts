@@ -1,6 +1,8 @@
 import RAPIER from '@dimforge/rapier3d-compat';
 import type { Collider, DynamicRayCastVehicleController, RigidBody, World } from '@dimforge/rapier3d-compat';
 import type { ChunkCollisionData, Vec3 } from '@bumi/core';
+import { buildWallMesh } from './buildings';
+import type { Footprint } from './buildings';
 import { headingFromForward } from './math';
 import type { VehicleSpec } from './spec';
 
@@ -74,6 +76,7 @@ export interface BodyPose {
 export class VehiclePhysics {
   readonly world: World;
   private readonly chunks = new Map<string, Fixed>();
+  private readonly buildings = new Map<string, Fixed>();
   private floor: Fixed | null = null;
   private readonly vehicles = new Set<PhysicsVehicle>();
 
@@ -103,6 +106,10 @@ export class VehiclePhysics {
 
   get chunkCount(): number {
     return this.chunks.size;
+  }
+
+  get buildingCount(): number {
+    return this.buildings.size;
   }
 
   /**
@@ -137,6 +144,7 @@ export class VehiclePhysics {
   }
 
   removeChunk(key: string): void {
+    this.removeBuildings(key);
     const f = this.chunks.get(key);
     if (!f) return;
     this.removeFixed(f);
@@ -144,9 +152,38 @@ export class VehiclePhysics {
     if (this.chunks.size === 0 && !this.floor) this.floor = this.makeFloor();
   }
 
+  /**
+   * Collider bangunan satu chunk (dinding saja, satu trimesh). Memanggil ulang dengan kunci yang sama
+   * menggantikan yang lama; daftar kosong hanya membuang yang lama. Vertex memakai koordinat dunia,
+   * jadi body berada di titik asal dan `shift` cukup menggeser body.
+   */
+  addBuildings(key: string, items: readonly Footprint[]): void {
+    this.removeBuildings(key);
+    const mesh = buildWallMesh(items);
+    if (!mesh) return;
+    const R = this.rapier;
+    const body = this.world.createRigidBody(R.RigidBodyDesc.fixed());
+    const collider = this.world.createCollider(
+      R.ColliderDesc.trimesh(mesh.vertices, mesh.indices).setFriction(0.3).setRestitution(0),
+      body,
+    );
+    this.buildings.set(key, { body, collider });
+  }
+
+  removeBuildings(key: string): void {
+    const f = this.buildings.get(key);
+    if (!f) return;
+    this.removeFixed(f);
+    this.buildings.delete(key);
+  }
+
   /** Geser semua objek saat floating origin pindah. */
   shift(s: Vec3): void {
     for (const f of this.chunks.values()) {
+      const t = f.body.translation();
+      f.body.setTranslation({ x: t.x + s.x, y: t.y + s.y, z: t.z + s.z }, false);
+    }
+    for (const f of this.buildings.values()) {
       const t = f.body.translation();
       f.body.setTranslation({ x: t.x + s.x, y: t.y + s.y, z: t.z + s.z }, false);
     }
