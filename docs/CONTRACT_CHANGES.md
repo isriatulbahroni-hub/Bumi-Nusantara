@@ -37,3 +37,11 @@ Format entri:
 - Usulan: (1) modul yang mengendalikan kamera menandai `camera.userData.cameraController = true` tiap frame; main.ts melewati orbit dan menyembunyikan kotak placeholder saat penanda itu aktif (sudah diterapkan di main.ts oleh A4 atas permintaan pemilik). (2) Modul kendaraan memasang layanan nyata dengan `ctx.vehicle = this` saat `init`. Disarankan kontrak resmi, mis. `ctx.cameraController` dan `ctx.services` yang dapat diganti.
 - Dampak ke agen lain: A1 meninjau perubahan main.ts; A6/A7 tidak perlu mengubah apa pun, tetapi harus memuat gameplay/UI setelah kendaraan agar `ctx.vehicle` sudah asli.
 - Status: usulan.
+
+## CC-4: Event pemindahan origin (floating origin)
+- Dari: A3
+- Tanggal: 2026-12-01
+- Masalah: `IWorldService.setFocus` memindahkan origin dan chunk milik world, tetapi tidak ada cara standar memberi tahu modul lain (kamera, NPC, pemain jarak jauh) untuk menggeser objeknya. A4 sudah menyiasati dengan membaca `ctx.world.origin` tiap frame (lihat CC-1), tetapi modul lain harus menebak.
+- Usulan: tambah ke `GameEvents` `'world:rebased': { shift: Vec3; origin: Mercator }`; `shift` ditambahkan ke posisi setiap objek dunia di luar world. A3 memancarkannya setelah `rebaseOrigin`. Prioritas rendah selama semua modul memakai polling seperti A4. Sementara itu `WorldService.onRebase(cb)` tersedia tanpa mengubah kontrak.
+- Dampak ke agen lain: A6, A8 (dan A1 untuk kamera) bila tidak memakai polling.
+- Status: usulan
