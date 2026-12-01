@@ -36,4 +36,11 @@ Format entri:
 - Masalah: `apps/web/src/main.ts` selalu menimpa kamera dengan orbit bawaan setelah `update` modul, dan `ctx.vehicle` dibuat dari mock sebelum modul dimuat.
 - Usulan: (1) modul yang mengendalikan kamera menandai `camera.userData.cameraController = true` tiap frame; main.ts melewati orbit dan menyembunyikan kotak placeholder saat penanda itu aktif (sudah diterapkan di main.ts oleh A4 atas permintaan pemilik). (2) Modul kendaraan memasang layanan nyata dengan `ctx.vehicle = this` saat `init`. Disarankan kontrak resmi, mis. `ctx.cameraController` dan `ctx.services` yang dapat diganti.
 - Dampak ke agen lain: A1 meninjau perubahan main.ts; A6/A7 tidak perlu mengubah apa pun, tetapi harus memuat gameplay/UI setelah kendaraan agar `ctx.vehicle` sudah asli.
+
+## CC-4: Event cuaca, event rebase origin, dan pembersihan placeholder A1
+- Dari: A3
+- Tanggal: 2026-12-01
+- Masalah: (a) `GameEvents` tidak punya event untuk cuaca; (b) saat origin dipindah (floating origin) modul lain hanya bisa mendeteksi lewat perubahan `ctx.world.origin`; (c) `buildScene` di apps/web membuat tanah, jalan, dan lampu placeholder yang menimpa dunia asli.
+- Usulan: tambah ke `GameEvents`: `'weather:changed': { weather: 'clear' | 'overcast' | 'rain' }` (A6 yang memutuskan cuaca, A3 menggambarnya) dan `'world:rebased': { shift: Vec3 }`. Hapus tanah, jalan, dan lampu placeholder dari `buildScene` setelah modul dunia asli tersambung. Sementara `WorldService` punya `setWeather(w)` dan `onRebase(cb)`, dan `createWorldModule` menghapus bidang PlaneGeometry serta lampu bawaan dari scene saat init.
+- Dampak ke agen lain: hanya penambahan; A1 mengubah `buildScene`; A4 boleh memakai `world:rebased` bila disetujui.
 - Status: usulan.
