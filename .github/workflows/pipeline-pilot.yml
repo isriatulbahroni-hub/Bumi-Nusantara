@@ -4,9 +4,9 @@ on:
   workflow_dispatch:
     inputs:
       overture_release:
-        description: 'Rilis Overture (mis. 2026-10-21.0)'
+        description: 'Rilis Overture (mis. 2026-11-18.0)'
         required: true
-        default: '2026-10-21.0'
+        default: '2026-11-18.0'
       limit:
         description: 'Batasi jumlah tile untuk uji cepat (kosongkan = semua)'
         required: false
@@ -49,8 +49,20 @@ jobs:
           mkdir -p logs
           python -m bumi_pipeline.cli fetch --overture-release "$OVERTURE_RELEASE" --dry-run 2>&1 | tee logs/fetch-dryrun.log
 
+      - name: Pulihkan cache data mentah
+        uses: actions/cache/restore@v4
+        with:
+          path: tools/data-pipeline/data/raw
+          key: pipeline-raw-${{ inputs.overture_release }}-v1
+
       - name: Fetch data nyata
         run: python -m bumi_pipeline.cli fetch --overture-release "$OVERTURE_RELEASE" 2>&1 | tee logs/fetch.log
+
+      - name: Simpan cache data mentah
+        uses: actions/cache/save@v4
+        with:
+          path: tools/data-pipeline/data/raw
+          key: pipeline-raw-${{ inputs.overture_release }}-v1
 
       - name: Build chunk
         run: |
